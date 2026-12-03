@@ -24,7 +24,8 @@ Then start the front end with `VITE_TRUCKSTATUS_API_URL=http://localhost:3000`.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | empty: SQLite at `./data/truckstatus.db` | `postgres://user:pass@host:5432/db` for PostgreSQL, or `file:./other.db` for another SQLite file |
-| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated origins allowed to call the API from a browser (the front end's URL) |
+| `CORS_ORIGINS` | empty | Extra comma-separated origins allowed to call the API from a browser. Always allowed: local Vite (`localhost:5173`), `https://assessment-front-end-neon.vercel.app` and its `assessment-front-end-*.vercel.app` previews |
+| `DATABASE_URL` on Vercel | required | Without it the API answers 500 and the logs say `DATABASE_URL no está configurada` |
 
 `db:migrate` and `db:seed` read the same variables (from `.env`, `.env.local`, …).
 
@@ -64,7 +65,8 @@ Deploy it as its **own Vercel project**, separate from the Django one (which bui
    Vercel detects Next.js and pnpm from that folder.
 2. Set `DATABASE_URL` to a PostgreSQL database. SQLite does not work on Vercel: the filesystem is read-only and
    not shared between instances.
-3. Set `CORS_ORIGINS` to the front end's URL (for example `https://your-front.vercel.app`).
+3. Only if the front end gets a new domain: add it to `CORS_ORIGINS`. The current front end and its previews
+   are already allowed.
 4. Create the tables once by running `pnpm db:migrate` (and optionally `pnpm db:seed`) from your machine, with
    `DATABASE_URL` pointing at that database.
 5. Point the front end's `VITE_TRUCKSTATUS_API_URL` at this project's URL.

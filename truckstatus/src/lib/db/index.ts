@@ -43,6 +43,10 @@ export function resolveDialect(url: string | undefined): Dialect {
 }
 
 export function createDatabase(url: string | undefined = process.env.DATABASE_URL || undefined): Database {
+  // En Vercel el sistema de archivos es de sólo lectura y no se comparte: SQLite no sirve.
+  if (!url && process.env.VERCEL) {
+    throw new Error("DATABASE_URL no está configurada: en Vercel se requiere una base PostgreSQL (postgres://...)");
+  }
   const dialect = resolveDialect(url);
 
   if (dialect === "postgres") {
