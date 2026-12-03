@@ -50,7 +50,9 @@ export function createDatabase(url: string | undefined = process.env.DATABASE_UR
   const dialect = resolveDialect(url);
 
   if (dialect === "postgres") {
-    const client = postgres(url!, { max: 10, onnotice: () => {} });
+    // La base se comparte con el backend Django: en Vercel cada instancia abre pocas
+    // conexiones, y sin prepared statements funciona detrás de poolers (Neon, Supabase).
+    const client = postgres(url!, { max: process.env.VERCEL ? 3 : 10, prepare: false, onnotice: () => {} });
     const db = drizzlePostgres(client, { schema: pgSchema }) as unknown as Db;
     return {
       dialect,

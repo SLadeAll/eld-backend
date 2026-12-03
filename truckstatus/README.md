@@ -59,14 +59,18 @@ The request and response types are in `src/lib/shipments.ts`.
 
 ## Deploying on Vercel
 
-Deploy it as its **own Vercel project**, separate from the Django one (which builds from `assesBackend`):
+It runs as its **own Vercel project** (Root Directory `truckstatus`, currently https://truckstatus.vercel.app),
+next to the Django project that builds from `assesBackend`. Both use the **same PostgreSQL database**: Django's
+tables are `producto_*`, `auth_*`, `django_*`; this API only adds `shipments` and `shipment_events` (plus
+Drizzle's bookkeeping in the `drizzle` schema).
 
-1. Import the `eld-backend` repo again as a new project and set **Root Directory** to `truckstatus`.
-   Vercel detects Next.js and pnpm from that folder.
-2. Set `DATABASE_URL` to a PostgreSQL database. SQLite does not work on Vercel: the filesystem is read-only and
-   not shared between instances.
-3. Only if the front end gets a new domain: add it to `CORS_ORIGINS`. The current front end and its previews
+1. In the truckstatus project, set `DATABASE_URL` to the **same value** as in the Django project (Vercel
+   environment variables are per project). If the database is in Vercel Storage, use Storage → the database →
+   **Connect Project** instead.
+2. Deploy. Like the Django project (`manage.py migrate` in `assesBackend/vercel.json`), `vercel.json` here runs
+   `pnpm db:migrate` before every build; migrations already applied are skipped. Without `DATABASE_URL` the
+   build fails with `DATABASE_URL no está configurada`.
+3. Optional: add the 11 sample trips with `pnpm db:seed` from your machine, with `DATABASE_URL` pointing at the
+   database.
+4. Only if the front end gets a new domain: add it to `CORS_ORIGINS`. The current front end and its previews
    are already allowed.
-4. Create the tables once by running `pnpm db:migrate` (and optionally `pnpm db:seed`) from your machine, with
-   `DATABASE_URL` pointing at that database.
-5. Point the front end's `VITE_TRUCKSTATUS_API_URL` at this project's URL.
