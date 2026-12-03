@@ -1,0 +1,8 @@
+allowBuilds:
+  esbuild: false
+  sharp: false
+  unrs-resolver: false
+nodeLinker: hoisted
+overrides:
+  # GHSA-ghv9-86vm-4v8m (inyección de comandos en Windows). Llega vía eslint, que pide ^7.0.6.
+  cross-spawn: ^7.1.2

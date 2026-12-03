@@ -1,0 +1,96 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { createTestDatabase } from "@/lib/db/test-database";
+import { seedShipments } from "@/lib/db/shipments";
+import { initialShipments } from "@/lib/shipments";
+import { POST as move } from "./[id]/move/route";
+import { GET as getEvents } from "./[id]/events/route";
+import { PATCH as patch } from "./[id]/route";
+import { GET as list, POST as create } from "./route";
+
+let cleanup: () => Promise<void>;
+
+beforeAll(async () => {
+  const test = await createTestDatabase();
+  cleanup = test.cleanup;
+  await seedShipments(initialShipments, test.database);
+  // Los handlers usan la conexión compartida, que lee DATABASE_URL la primera vez.
+  process.env.DATABASE_URL = test.url;
+});
+
+afterAll(async () => {
+  const { getDatabase } = await import("@/lib/db");
+  await getDatabase().close();
+  await cleanup();
+});
+
+const json = (url: string, method: string, body: unknown) =>
+  new NextRequest(`http://localhost${url}`, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+
+describe("API", () => {
+  it("POST /api/shipments crea con 201 y el siguiente id", async () => {
+    const response = await create(
+      json("/api/shipments", "POST", {
+        reference: "REF-1",
+        origin: "Monterrey, NL",
+        destination: "Laredo, TX",
+        driver: "Luis Mendoza",
+        vehicle: "T-18 · 53 ft",
+        eta: "09:40",
+        stage: "Sin salida",
+      }),
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ id: "TR-2857", alert: false, incident: null });
+  });
+
+  it("POST /api/shipments responde 400 con details de Zod", async () => {
+    const response = await create(json("/api/shipments", "POST", { reference: "" }));
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toEqual(expect.any(String));
+    expect(body.details.length).toBeGreaterThan(0);
+  });
+
+  it("responde 400 si el cuerpo no es JSON", async () => {
+    const request = new NextRequest("http://localhost/api/shipments", { method: "POST", body: "{nope" });
+    expect((await create(request)).status).toBe(400);
+  });
+
+  it("POST /move a una incidencia sin descripción responde 400", async () => {
+    const response = await move(json("/api/shipments/TR-2788/move", "POST", { stage: "Retrasado", correctedEta: "11:00" }), ctx("TR-2788"));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: expect.stringContaining("descripción") });
+  });
+
+  it("POST /move a una incidencia completa responde 200 y queda en el historial", async () => {
+    const response = await move(
+      json("/api/shipments/TR-2788/move", "POST", { stage: "Retrasado", description: "Bloqueo carretero", correctedEta: "11:00" }),
+      ctx("TR-2788"),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ stage: "Retrasado", eta: "11:00", incident: { previousEta: "08:55" } });
+
+    const events = await (await getEvents(new NextRequest("http://localhost/api/shipments/TR-2788/events"), ctx("TR-2788"))).json();
+    expect(events).toHaveLength(1);
+  });
+
+  it("POST /move a un viaje inexistente responde 404", async () => {
+    const response = await move(json("/api/shipments/TR-0000/move", "POST", { stage: "En puerto" }), ctx("TR-0000"));
+    expect(response.status).toBe(404);
+  });
+
+  it("PATCH rechaza cambiar la etapa", async () => {
+    const response = await patch(json("/api/shipments/TR-2841", "PATCH", { stage: "En puerto" }), ctx("TR-2841"));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("/move");
+  });
+
+  it("GET /api/shipments filtra con q y filter, y valida el filtro", async () => {
+    const response = await list(new NextRequest("http://localhost/api/shipments?q=laredo&filter=Con%20alerta"));
+    expect((await response.json()).map((s: { id: string }) => s.id)).toEqual(["TR-2841"]);
+
+    expect((await list(new NextRequest("http://localhost/api/shipments?filter=Otro"))).status).toBe(400);
+  });
+});

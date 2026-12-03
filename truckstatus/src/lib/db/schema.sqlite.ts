@@ -1,0 +1,49 @@
+import { sql } from "drizzle-orm";
+import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+// Imports relativos: drizzle-kit carga este archivo sin el alias "@/".
+import { incidentStages, stages, type IncidentStage, type Stage } from "../shipments";
+import { literalList } from "./sql-list";
+
+// Mantener en sincronía con schema.pg.ts: mismos nombres de tabla y columna.
+
+export const shipments = sqliteTable(
+  "shipments",
+  {
+    id: text("id").primaryKey(),
+    reference: text("reference").notNull(),
+    origin: text("origin").notNull(),
+    destination: text("destination").notNull(),
+    driver: text("driver").notNull(),
+    vehicle: text("vehicle").notNull(),
+    eta: text("eta").notNull(),
+    stage: text("stage").$type<Stage>().notNull(),
+    alert: integer("alert", { mode: "boolean" }).notNull().default(false),
+    incidentStage: text("incident_stage").$type<IncidentStage>(),
+    incidentDescription: text("incident_description"),
+    incidentPreviousEta: text("incident_previous_eta"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    check("shipments_stage_check", sql`${table.stage} in (${literalList(stages)})`),
+    check("shipments_incident_stage_check", sql`${table.incidentStage} is null or ${table.incidentStage} in (${literalList(incidentStages)})`),
+    index("shipments_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export const shipmentEvents = sqliteTable(
+  "shipment_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    shipmentId: text("shipment_id")
+      .notNull()
+      .references(() => shipments.id, { onDelete: "cascade" }),
+    fromStage: text("from_stage").$type<Stage>().notNull(),
+    toStage: text("to_stage").$type<Stage>().notNull(),
+    description: text("description"),
+    previousEta: text("previous_eta").notNull(),
+    newEta: text("new_eta").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("shipment_events_shipment_idx").on(table.shipmentId, table.createdAt)],
+);
