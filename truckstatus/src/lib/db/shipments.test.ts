@@ -3,8 +3,10 @@ import { RuleViolation } from "../shipment-rules";
 import { initialShipments, type NewShipmentInput } from "../shipments";
 import type { Database } from "./index";
 import {
+  ConflictError,
   createShipment,
   deleteShipment,
+  finishShipment,
   getShipment,
   getStats,
   isUniqueViolation,
@@ -215,5 +217,37 @@ describe("cliente", () => {
     expect(await getShipment(id, database)).toMatchObject({ client: "Cliente Unico" });
     expect((await listShipments({ q: "unico" }, database)).map((s) => s.id)).toEqual([id]);
     expect(await updateShipment(id, { client: "Lala" }, database)).toMatchObject({ client: "Lala" });
+  });
+});
+
+describe("finalizar viajes", () => {
+  beforeEach(async () => {
+    await seedShipments(initialShipments, database);
+  });
+
+  it("saca el viaje del tablero y de las estadísticas, y lo pasa al historial", async () => {
+    const finished = await finishShipment("TR-2772", database);
+    expect(finished.finishedAt).not.toBeNull();
+    expect(finished.stage).toBe("En camino");
+
+    expect((await listShipments({}, database)).map((s) => s.id)).not.toContain("TR-2772");
+    expect((await listShipments({ status: "finalizados" }, database)).map((s) => s.id)).toEqual(["TR-2772"]);
+    expect(await listShipments({ status: "todos" }, database)).toHaveLength(initialShipments.length);
+    expect(await getStats(database)).toMatchObject({ activeCount: 9, movingCount: 2, alertCount: 1 });
+  });
+
+  it("ordena el historial del último finalizado al primero", async () => {
+    await finishShipment("TR-2689", database);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await finishShipment("TR-2841", database);
+    expect((await listShipments({ status: "finalizados" }, database)).map((s) => s.id)).toEqual(["TR-2841", "TR-2689"]);
+  });
+
+  it("finalizar dos veces no cambia nada y un viaje finalizado ya no se mueve ni se edita", async () => {
+    const first = await finishShipment("TR-2841", database);
+    expect(await finishShipment("TR-2841", database)).toEqual(first);
+    await expect(moveShipment("TR-2841", { stage: "En puerto" }, database)).rejects.toBeInstanceOf(ConflictError);
+    await expect(updateShipment("TR-2841", { lastLocation: "x" }, database)).rejects.toBeInstanceOf(ConflictError);
+    await expect(finishShipment("TR-0000", database)).rejects.toThrow("No existe");
   });
 });

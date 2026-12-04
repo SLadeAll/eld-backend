@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm";
 import { planMove, resolveCargo } from "../shipment-rules";
 import {
   inactiveStage,
@@ -6,6 +6,7 @@ import {
   nextShipmentId,
   SHIPMENT_ID_PATTERN,
   type Filter,
+  type ListStatus,
   type MoveShipmentInput,
   type NewShipmentInput,
   type SeedShipment,
@@ -33,6 +34,14 @@ export class ConflictError extends Error {
   }
 }
 
+/** El viaje ya está finalizado: es de sólo lectura (409). */
+export class FinishedError extends ConflictError {
+  constructor(id: string) {
+    super(`El viaje ${id} ya está finalizado; no se puede modificar`);
+    this.name = "FinishedError";
+  }
+}
+
 export function toShipment(row: ShipmentRow): Shipment {
   return {
     id: row.id,
@@ -51,6 +60,7 @@ export function toShipment(row: ShipmentRow): Shipment {
     cargoType: row.cargoType,
     containers: row.containers,
     lastLocation: row.lastLocation,
+    finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -79,12 +89,14 @@ function likePattern(query: string) {
   return `%${query.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
-export type ListOptions = { q?: string; filter?: Filter };
+export type ListOptions = { q?: string; filter?: Filter; status?: ListStatus };
 
-export async function listShipments({ q = "", filter = "Todos" }: ListOptions = {}, database: Database = getDatabase()) {
+export async function listShipments({ q = "", filter = "Todos", status = "abiertos" }: ListOptions = {}, database: Database = getDatabase()) {
   const { db, schema } = database;
   const s = schema.shipments;
   const conditions: SQL[] = [];
+  if (status === "abiertos") conditions.push(isNull(s.finishedAt));
+  if (status === "finalizados") conditions.push(isNotNull(s.finishedAt));
 
   if (q) {
     const pattern = likePattern(q);
@@ -98,7 +110,8 @@ export async function listShipments({ q = "", filter = "Todos" }: ListOptions = 
     .select()
     .from(s)
     .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(s.createdAt), desc(s.id));
+    // El historial va del último finalizado al primero; el tablero, del más nuevo al más viejo.
+    .orderBy(...(status === "finalizados" ? [desc(s.finishedAt)] : []), desc(s.createdAt), desc(s.id));
   return rows.map(toShipment);
 }
 
@@ -163,17 +176,23 @@ export async function updateShipment(id: string, patch: ShipmentUpdateInput, dat
   const { schema } = database;
   const s = schema.shipments;
   return database.writeTransaction(async (tx) => {
+    const [current] = await tx
+      .select({ cargoType: s.cargoType, containers: s.containers, finishedAt: s.finishedAt })
+      .from(s)
+      .where(eq(s.id, id))
+      .limit(1);
+    if (!current) throw new NotFoundError(id);
+    if (current.finishedAt) throw new FinishedError(id);
+
     const values: Partial<ShipmentRow> = { ...patch, updatedAt: new Date() };
     if (patch.cargoType !== undefined || patch.containers !== undefined) {
       // La regla del tipo de carga se evalúa con lo que quedará guardado.
-      const [current] = await tx.select({ cargoType: s.cargoType, containers: s.containers }).from(s).where(eq(s.id, id)).limit(1);
-      if (!current) throw new NotFoundError(id);
       Object.assign(
         values,
         resolveCargo(patch.cargoType ?? current.cargoType, patch.containers !== undefined ? patch.containers : current.containers),
       );
     }
-    const [row] = await tx.update(s).set(values).where(eq(s.id, id)).returning();
+    const [row] = await tx.update(s).set(values).where(and(eq(s.id, id), isNull(s.finishedAt))).returning();
     if (!row) throw new NotFoundError(id);
     return toShipment(row);
   });
@@ -191,6 +210,7 @@ export async function moveShipment(id: string, input: MoveShipmentInput, databas
   return database.writeTransaction(async (tx) => {
     const [row] = await tx.select().from(s).where(eq(s.id, id)).limit(1);
     if (!row) throw new NotFoundError(id);
+    if (row.finishedAt) throw new FinishedError(id);
 
     const plan = planMove(row, input); // lanza RuleViolation → 400
     if (plan.kind === "noop") return { shipment: toShipment(row), changed: false };
@@ -214,6 +234,31 @@ export async function moveShipment(id: string, input: MoveShipmentInput, databas
 
     await tx.insert(schema.shipmentEvents).values({ shipmentId: id, ...plan.event, createdAt: now });
     return { shipment: toShipment(updated), changed: true };
+  });
+}
+
+/**
+ * Finaliza el viaje: sale del tablero y pasa al historial (status=finalizados).
+ * Conserva su etapa y datos; desde ese momento ya no se mueve ni se edita.
+ * Finalizar un viaje ya finalizado no cambia nada.
+ */
+export async function finishShipment(id: string, database: Database = getDatabase()) {
+  if (!isShipmentId(id)) throw new NotFoundError(id);
+  const { schema } = database;
+  const s = schema.shipments;
+
+  return database.writeTransaction(async (tx) => {
+    const now = new Date();
+    const [updated] = await tx
+      .update(s)
+      .set({ finishedAt: now, updatedAt: now })
+      .where(and(eq(s.id, id), isNull(s.finishedAt)))
+      .returning();
+    if (updated) return toShipment(updated);
+
+    const [row] = await tx.select().from(s).where(eq(s.id, id)).limit(1);
+    if (!row) throw new NotFoundError(id);
+    return toShipment(row);
   });
 }
 
@@ -248,7 +293,8 @@ export async function getStats(database: Database = getDatabase()): Promise<Ship
       movingCount: countWhere(inArray(s.stage, [...movingStages])),
       alertCount: countWhere(eq(s.alert, true)),
     })
-    .from(s);
+    .from(s)
+    .where(isNull(s.finishedAt));
 
   return {
     activeCount: row.activeCount,

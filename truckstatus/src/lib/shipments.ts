@@ -15,6 +15,10 @@ export const incidentStages = ["Retrasado", "Inhabilitado"] as const;
 
 export const filters = ["Todos", "Con alerta", "En movimiento"] as const;
 
+/** Qué viajes lista GET /api/shipments: los del tablero (abiertos), el historial (finalizados) o ambos. */
+export const listStatuses = ["abiertos", "finalizados", "todos"] as const;
+export type ListStatus = (typeof listStatuses)[number];
+
 export type Stage = (typeof stages)[number];
 export type Filter = (typeof filters)[number];
 export type IncidentStage = (typeof incidentStages)[number];
@@ -49,6 +53,8 @@ export type Shipment = {
   containers: string | null;
   /** Última ubicación reportada (texto libre), editable desde el tablero. */
   lastLocation: string | null;
+  /** ISO 8601: cuándo se finalizó (sale del tablero y pasa al historial); null si sigue abierto. */
+  finishedAt: string | null;
   /** ISO 8601. */
   createdAt: string;
   /** ISO 8601. */

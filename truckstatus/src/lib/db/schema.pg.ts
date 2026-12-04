@@ -25,6 +25,7 @@ export const shipments = pgTable(
     cargoType: text("cargo_type").$type<CargoType>().notNull().default("Carga suelta"),
     containers: text("containers"),
     lastLocation: text("last_location"),
+    finishedAt: timestamp("finished_at", { withTimezone: true, precision: 3 }),
     createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
   },

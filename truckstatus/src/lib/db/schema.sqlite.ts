@@ -25,6 +25,7 @@ export const shipments = sqliteTable(
     cargoType: text("cargo_type").$type<CargoType>().notNull().default("Carga suelta"),
     containers: text("containers"),
     lastLocation: text("last_location"),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
