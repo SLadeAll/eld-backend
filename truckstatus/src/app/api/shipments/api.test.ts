@@ -36,6 +36,7 @@ describe("API", () => {
         origin: "Monterrey, NL",
         destination: "Laredo, TX",
         driver: "Luis Mendoza",
+        client: "Grupo Bimbo",
         vehicle: "T-18 · 53 ft",
         eta: "09:40",
         stage: "Sin salida",
@@ -100,6 +101,21 @@ describe("API", () => {
 
     response = await patch(json("/api/shipments/TR-2788", "PATCH", { cargoType: "Granel" }), ctx("TR-2788"));
     expect(response.status).toBe(400);
+  });
+
+  it("el cliente es obligatorio al crear y no se puede vaciar al editar", async () => {
+    const body = { reference: "REF-2", origin: "A", destination: "B", driver: "C D", vehicle: "T-1", eta: "10:00", stage: "Sin salida" };
+    let response = await create(json("/api/shipments", "POST", body));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("cliente");
+
+    response = await create(json("/api/shipments", "POST", { ...body, client: "   " }));
+    expect(response.status).toBe(400);
+
+    for (const client of ["", null]) {
+      response = await patch(json("/api/shipments/TR-2841", "PATCH", { client }), ctx("TR-2841"));
+      expect(response.status).toBe(400);
+    }
   });
 
   it("GET /api/shipments filtra con q y filter, y valida el filtro", async () => {

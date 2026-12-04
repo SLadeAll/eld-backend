@@ -55,7 +55,8 @@ Errors return `{ error, details? }` (`details` = Zod issues) with status 400, 40
 Moving to "Retrasado" or "Inhabilitado" requires `description` and `correctedEta` (`HH:MM`). Any other stage
 clears the incident. Moving to the current stage is a no-op. A new shipment cannot start in an incident stage.
 `cargoType` is "Contenedores" or "Carga suelta" (default). "Contenedores" requires `containers` (free text);
-"Carga suelta" stores `containers: null`. `client` and `lastLocation` are optional free text; an empty string is saved as `null`.
+"Carga suelta" stores `containers: null`. `client` is required when creating and cannot be cleared (trips created before the field may have `client: null`).
+`lastLocation` is optional free text; an empty string is saved as `null`.
 
 The request and response types are in `src/lib/shipments.ts`.
 

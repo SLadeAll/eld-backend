@@ -21,6 +21,7 @@ const input: NewShipmentInput = {
   origin: "Monterrey, NL",
   destination: "Laredo, TX",
   driver: "Luis Mendoza",
+  client: "Grupo Bimbo",
   vehicle: "T-18 · 53 ft",
   eta: "09:40",
   stage: "En camino",
@@ -209,12 +210,10 @@ describe("tipo de carga y última ubicación", () => {
 });
 
 describe("cliente", () => {
-  it("es opcional, se edita y se puede buscar", async () => {
-    expect(await createShipment(input, database)).toMatchObject({ client: null });
-    const { id } = await createShipment({ ...input, client: "  Grupo Bimbo " }, database);
-    expect(await getShipment(id, database)).toMatchObject({ client: "Grupo Bimbo" });
-    expect((await listShipments({ q: "bimbo" }, database)).map((s) => s.id)).toEqual([id]);
+  it("se guarda, se edita y se puede buscar", async () => {
+    const { id } = await createShipment({ ...input, client: "Cliente Unico" }, database);
+    expect(await getShipment(id, database)).toMatchObject({ client: "Cliente Unico" });
+    expect((await listShipments({ q: "unico" }, database)).map((s) => s.id)).toEqual([id]);
     expect(await updateShipment(id, { client: "Lala" }, database)).toMatchObject({ client: "Lala" });
-    expect(await updateShipment(id, { client: null }, database)).toMatchObject({ client: null });
   });
 });

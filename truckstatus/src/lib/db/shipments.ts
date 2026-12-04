@@ -139,7 +139,7 @@ export async function createShipment(input: NewShipmentInput, database: Database
             destination: input.destination,
             driver: input.driver,
             vehicle: input.vehicle,
-            client: input.client?.trim() || null,
+            client: input.client,
             eta: input.eta,
             stage: input.stage,
             alert: input.alert ?? false,
