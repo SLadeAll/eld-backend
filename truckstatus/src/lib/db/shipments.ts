@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
-import { planMove } from "../shipment-rules";
+import { planMove, resolveCargo } from "../shipment-rules";
 import {
   inactiveStage,
   movingStages,
@@ -47,6 +47,9 @@ export function toShipment(row: ShipmentRow): Shipment {
     incident: row.incidentStage
       ? { stage: row.incidentStage, description: row.incidentDescription ?? "", previousEta: row.incidentPreviousEta ?? "" }
       : null,
+    cargoType: row.cargoType,
+    containers: row.containers,
+    lastLocation: row.lastLocation,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -115,6 +118,7 @@ const MAX_ID_ATTEMPTS = 5;
 export async function createShipment(input: NewShipmentInput, database: Database = getDatabase()) {
   const { schema } = database;
   const s = schema.shipments;
+  const cargo = resolveCargo(input.cargoType ?? "Carga suelta", input.containers); // RuleViolation → 400
 
   for (let attempt = 1; ; attempt++) {
     try {
@@ -137,6 +141,8 @@ export async function createShipment(input: NewShipmentInput, database: Database
             eta: input.eta,
             stage: input.stage,
             alert: input.alert ?? false,
+            ...cargo,
+            lastLocation: input.lastLocation?.trim() || null,
             createdAt: now,
             updatedAt: now,
           })
@@ -153,12 +159,19 @@ export async function createShipment(input: NewShipmentInput, database: Database
 export async function updateShipment(id: string, patch: ShipmentUpdateInput, database: Database = getDatabase()) {
   if (!isShipmentId(id)) throw new NotFoundError(id);
   const { schema } = database;
+  const s = schema.shipments;
   return database.writeTransaction(async (tx) => {
-    const [row] = await tx
-      .update(schema.shipments)
-      .set({ ...patch, updatedAt: new Date() })
-      .where(eq(schema.shipments.id, id))
-      .returning();
+    const values: Partial<ShipmentRow> = { ...patch, updatedAt: new Date() };
+    if (patch.cargoType !== undefined || patch.containers !== undefined) {
+      // La regla del tipo de carga se evalúa con lo que quedará guardado.
+      const [current] = await tx.select({ cargoType: s.cargoType, containers: s.containers }).from(s).where(eq(s.id, id)).limit(1);
+      if (!current) throw new NotFoundError(id);
+      Object.assign(
+        values,
+        resolveCargo(patch.cargoType ?? current.cargoType, patch.containers !== undefined ? patch.containers : current.containers),
+      );
+    }
+    const [row] = await tx.update(s).set(values).where(eq(s.id, id)).returning();
     if (!row) throw new NotFoundError(id);
     return toShipment(row);
   });
@@ -250,7 +263,8 @@ export async function seedShipments(seed: SeedShipment[], database: Database = g
   // createdAt escalonado para que el orden del tablero respete el orden del arreglo.
   const values = seed.map((shipment, index) => {
     const createdAt = new Date(base - index * 1000);
-    return { ...shipment, alert: shipment.alert ?? false, createdAt, updatedAt: createdAt };
+    const cargo = resolveCargo(shipment.cargoType ?? "Carga suelta", shipment.containers);
+    return { ...shipment, ...cargo, alert: shipment.alert ?? false, createdAt, updatedAt: createdAt };
   });
   return database.writeTransaction(async (tx) => {
     const inserted = await tx.insert(schema.shipments).values(values).onConflictDoNothing().returning({ id: schema.shipments.id });

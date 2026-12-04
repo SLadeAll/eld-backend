@@ -19,6 +19,10 @@ export type Stage = (typeof stages)[number];
 export type Filter = (typeof filters)[number];
 export type IncidentStage = (typeof incidentStages)[number];
 
+/** Tipo de carga: "Contenedores" lleva los números de contenedor; "Carga suelta" no. */
+export const cargoTypes = ["Contenedores", "Carga suelta"] as const;
+export type CargoType = (typeof cargoTypes)[number];
+
 export type Incident = {
   stage: IncidentStage;
   description: string;
@@ -38,6 +42,11 @@ export type Shipment = {
   /** Bandera de seguimiento prioritario. */
   alert: boolean;
   incident: Incident | null;
+  cargoType: CargoType;
+  /** Contenedores (texto libre) cuando cargoType = "Contenedores"; null en carga suelta. */
+  containers: string | null;
+  /** Última ubicación reportada (texto libre), editable desde el tablero. */
+  lastLocation: string | null;
   /** ISO 8601. */
   createdAt: string;
   /** ISO 8601. */
@@ -50,6 +59,11 @@ export type NewShipmentInput = Pick<
   "reference" | "origin" | "destination" | "driver" | "vehicle" | "eta" | "stage"
 > & {
   alert?: boolean;
+  /** Por omisión "Carga suelta". */
+  cargoType?: CargoType;
+  /** Obligatorio cuando cargoType = "Contenedores"; se ignora en carga suelta. */
+  containers?: string | null;
+  lastLocation?: string | null;
 };
 
 /** Cuerpo de PATCH /api/shipments/:id. La etapa sólo cambia vía /move. */
@@ -88,13 +102,13 @@ export type SeedShipment = NewShipmentInput & { id: string };
 export const initialShipments: SeedShipment[] = [
   { id: "TR-2841", reference: "REF-90318", origin: "Monterrey, NL", destination: "Laredo, TX", driver: "Luis Mendoza", vehicle: "T-18 · 53 ft", eta: "09:40", stage: "Sin salida", alert: true },
   { id: "TR-2856", reference: "REF-90342", origin: "Saltillo, COAH", destination: "San Luis Potosí, SLP", driver: "Mariana Cruz", vehicle: "T-07 · 48 ft", eta: "11:15", stage: "Sin salida" },
-  { id: "TR-2819", reference: "REF-90277", origin: "Veracruz, VER", destination: "Puebla, PUE", driver: "Jorge Navarro", vehicle: "T-23 · 53 ft", eta: "10:20", stage: "En puerto" },
-  { id: "TR-2804", reference: "REF-90251", origin: "Altamira, TAM", destination: "Querétaro, QRO", driver: "Sofía Reyes", vehicle: "T-11 · 53 ft", eta: "12:05", stage: "En puerto" },
-  { id: "TR-2788", reference: "REF-90218", origin: "Guadalajara, JAL", destination: "León, GTO", driver: "Raúl Castillo", vehicle: "T-31 · 48 ft", eta: "08:55", stage: "En camino" },
-  { id: "TR-2772", reference: "REF-90196", origin: "CDMX", destination: "Mérida, YUC", driver: "Elena Torres", vehicle: "T-04 · 53 ft", eta: "14:30", stage: "En camino", alert: true },
+  { id: "TR-2819", reference: "REF-90277", origin: "Veracruz, VER", destination: "Puebla, PUE", driver: "Jorge Navarro", vehicle: "T-23 · 53 ft", eta: "10:20", stage: "En puerto", cargoType: "Contenedores", containers: "MSCU 482913-6, TGHU 771204-3" },
+  { id: "TR-2804", reference: "REF-90251", origin: "Altamira, TAM", destination: "Querétaro, QRO", driver: "Sofía Reyes", vehicle: "T-11 · 53 ft", eta: "12:05", stage: "En puerto", cargoType: "Contenedores", containers: "CMAU 305518-2" },
+  { id: "TR-2788", reference: "REF-90218", origin: "Guadalajara, JAL", destination: "León, GTO", driver: "Raúl Castillo", vehicle: "T-31 · 48 ft", eta: "08:55", stage: "En camino", lastLocation: "Km 85, Guadalajara–León" },
+  { id: "TR-2772", reference: "REF-90196", origin: "CDMX", destination: "Mérida, YUC", driver: "Elena Torres", vehicle: "T-04 · 53 ft", eta: "14:30", stage: "En camino", alert: true, cargoType: "Contenedores", containers: "MAEU 918240-7", lastLocation: "Caseta Palmillas, QRO" },
   { id: "TR-2761", reference: "REF-90183", origin: "Tijuana, BCN", destination: "Mexicali, BCN", driver: "Diego Salas", vehicle: "T-15 · 48 ft", eta: "09:10", stage: "Llegada a cliente" },
   { id: "TR-2743", reference: "REF-90152", origin: "Toluca, MEX", destination: "Cuernavaca, MOR", driver: "Ana Beltrán", vehicle: "T-09 · 53 ft", eta: "10:45", stage: "En descarga" },
-  { id: "TR-2730", reference: "REF-90131", origin: "Manzanillo, COL", destination: "Aguascalientes, AGS", driver: "Pablo Ríos", vehicle: "T-28 · 53 ft", eta: "07:50", stage: "Descargada" },
+  { id: "TR-2730", reference: "REF-90131", origin: "Manzanillo, COL", destination: "Aguascalientes, AGS", driver: "Pablo Ríos", vehicle: "T-28 · 53 ft", eta: "07:50", stage: "Descargada", cargoType: "Contenedores", containers: "HLXU 640177-1" },
   { id: "TR-2712", reference: "REF-90108", origin: "Hermosillo, SON", destination: "Culiacán, SIN", driver: "Valeria Soto", vehicle: "T-12 · 48 ft", eta: "13:20", stage: "En retorno" },
   { id: "TR-2689", reference: "REF-90074", origin: "Puebla, PUE", destination: "CDMX", driver: "Mateo Fuentes", vehicle: "T-02 · 53 ft", eta: "08:30", stage: "Resguardado" },
 ];

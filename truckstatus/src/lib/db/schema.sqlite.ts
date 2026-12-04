@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 // Imports relativos: drizzle-kit carga este archivo sin el alias "@/".
-import { incidentStages, stages, type IncidentStage, type Stage } from "../shipments";
+import { cargoTypes, incidentStages, stages, type CargoType, type IncidentStage, type Stage } from "../shipments";
 import { literalList } from "./sql-list";
 
 // Mantener en sincronía con schema.pg.ts: mismos nombres de tabla y columna.
@@ -21,12 +21,16 @@ export const shipments = sqliteTable(
     incidentStage: text("incident_stage").$type<IncidentStage>(),
     incidentDescription: text("incident_description"),
     incidentPreviousEta: text("incident_previous_eta"),
+    cargoType: text("cargo_type").$type<CargoType>().notNull().default("Carga suelta"),
+    containers: text("containers"),
+    lastLocation: text("last_location"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
     check("shipments_stage_check", sql`${table.stage} in (${literalList(stages)})`),
     check("shipments_incident_stage_check", sql`${table.incidentStage} is null or ${table.incidentStage} in (${literalList(incidentStages)})`),
+    check("shipments_cargo_type_check", sql`${table.cargoType} in (${literalList(cargoTypes)})`),
     index("shipments_created_at_idx").on(table.createdAt),
   ],
 );
