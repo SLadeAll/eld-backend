@@ -207,3 +207,14 @@ describe("tipo de carga y última ubicación", () => {
     expect(await updateShipment(id, { lastLocation: null }, database)).toMatchObject({ lastLocation: null });
   });
 });
+
+describe("cliente", () => {
+  it("es opcional, se edita y se puede buscar", async () => {
+    expect(await createShipment(input, database)).toMatchObject({ client: null });
+    const { id } = await createShipment({ ...input, client: "  Grupo Bimbo " }, database);
+    expect(await getShipment(id, database)).toMatchObject({ client: "Grupo Bimbo" });
+    expect((await listShipments({ q: "bimbo" }, database)).map((s) => s.id)).toEqual([id]);
+    expect(await updateShipment(id, { client: "Lala" }, database)).toMatchObject({ client: "Lala" });
+    expect(await updateShipment(id, { client: null }, database)).toMatchObject({ client: null });
+  });
+});

@@ -32,6 +32,7 @@ const editableFields = {
   destination: requiredText("El destino"),
   driver: requiredText("El conductor"),
   vehicle: requiredText("La unidad"),
+  client: optionalText("El cliente", 120),
   eta,
   alert: z.boolean("alert debe ser booleano"),
   cargoType: z.enum(cargoTypes, `El tipo de carga debe ser uno de: ${cargoTypes.join(", ")}`),
@@ -43,6 +44,7 @@ export const newShipmentSchema = z.strictObject({
   ...editableFields,
   alert: editableFields.alert.default(false),
   cargoType: editableFields.cargoType.default("Carga suelta"),
+  client: editableFields.client.optional(),
   containers: editableFields.containers.optional(),
   lastLocation: editableFields.lastLocation.optional(),
   // Un viaje nuevo no puede nacer en incidencia: no tendría descripción ni ETA previa.

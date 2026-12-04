@@ -36,6 +36,8 @@ export type Shipment = {
   destination: string;
   driver: string;
   vehicle: string;
+  /** Cliente de la carga (texto libre); null si no se capturó. */
+  client: string | null;
   /** Hora estimada de llegada, "HH:MM" en formato de 24 h. */
   eta: string;
   stage: Stage;
@@ -59,6 +61,7 @@ export type NewShipmentInput = Pick<
   "reference" | "origin" | "destination" | "driver" | "vehicle" | "eta" | "stage"
 > & {
   alert?: boolean;
+  client?: string | null;
   /** Por omisión "Carga suelta". */
   cargoType?: CargoType;
   /** Obligatorio cuando cargoType = "Contenedores"; se ignora en carga suelta. */

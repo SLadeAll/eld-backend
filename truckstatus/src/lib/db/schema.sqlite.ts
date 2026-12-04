@@ -15,6 +15,7 @@ export const shipments = sqliteTable(
     destination: text("destination").notNull(),
     driver: text("driver").notNull(),
     vehicle: text("vehicle").notNull(),
+    client: text("client"),
     eta: text("eta").notNull(),
     stage: text("stage").$type<Stage>().notNull(),
     alert: integer("alert", { mode: "boolean" }).notNull().default(false),

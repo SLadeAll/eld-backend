@@ -41,6 +41,7 @@ export function toShipment(row: ShipmentRow): Shipment {
     destination: row.destination,
     driver: row.driver,
     vehicle: row.vehicle,
+    client: row.client,
     eta: row.eta,
     stage: row.stage,
     alert: row.alert,
@@ -87,7 +88,7 @@ export async function listShipments({ q = "", filter = "Todos" }: ListOptions = 
 
   if (q) {
     const pattern = likePattern(q);
-    const searchable = [s.id, s.reference, s.origin, s.destination, s.driver];
+    const searchable = [s.id, s.reference, s.origin, s.destination, s.driver, s.client];
     conditions.push(or(...searchable.map((column) => sql`lower(${column}) like ${pattern} escape '\\'`))!);
   }
   if (filter === "Con alerta") conditions.push(eq(s.alert, true));
@@ -138,6 +139,7 @@ export async function createShipment(input: NewShipmentInput, database: Database
             destination: input.destination,
             driver: input.driver,
             vehicle: input.vehicle,
+            client: input.client?.trim() || null,
             eta: input.eta,
             stage: input.stage,
             alert: input.alert ?? false,
