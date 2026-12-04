@@ -3,6 +3,7 @@ import {
   cargoTypes,
   ETA_PATTERN,
   filters,
+  listStatuses,
   isIncidentStage,
   stages,
   type MoveShipmentInput,
@@ -32,6 +33,7 @@ const editableFields = {
   destination: requiredText("El destino"),
   driver: requiredText("El conductor"),
   vehicle: requiredText("La unidad"),
+  client: requiredText("El cliente"),
   eta,
   alert: z.boolean("alert debe ser booleano"),
   cargoType: z.enum(cargoTypes, `El tipo de carga debe ser uno de: ${cargoTypes.join(", ")}`),
@@ -73,4 +75,5 @@ export const moveShipmentSchema = z.strictObject({
 export const listQuerySchema = z.object({
   q: z.string().trim().max(100, "La búsqueda admite máximo 100 caracteres").default(""),
   filter: z.enum(filters, `El filtro debe ser uno de: ${filters.join(", ")}`).default("Todos"),
+  status: z.enum(listStatuses, `El estado debe ser uno de: ${listStatuses.join(", ")}`).default("abiertos"),
 });

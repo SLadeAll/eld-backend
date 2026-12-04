@@ -15,6 +15,20 @@
       "when": 1796343142018,
       "tag": "0001_sweet_rockslide",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796344487866,
+      "tag": "0002_amusing_star_brand",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796414365430,
+      "tag": "0003_opposite_reavers",
+      "breakpoints": true
     }
   ]
 }

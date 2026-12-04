@@ -73,6 +73,7 @@ describe("validación", () => {
     origin: "Monterrey, NL",
     destination: "Laredo, TX",
     driver: "Luis Mendoza",
+    client: "Grupo Bimbo",
     vehicle: "T-18 · 53 ft",
     eta: "09:40",
     stage: "Sin salida",

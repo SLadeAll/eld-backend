@@ -6,6 +6,7 @@ import { initialShipments } from "@/lib/shipments";
 import { POST as move } from "./[id]/move/route";
 import { GET as getEvents } from "./[id]/events/route";
 import { PATCH as patch } from "./[id]/route";
+import { POST as finish } from "./[id]/finish/route";
 import { GET as list, POST as create } from "./route";
 
 let cleanup: () => Promise<void>;
@@ -36,6 +37,7 @@ describe("API", () => {
         origin: "Monterrey, NL",
         destination: "Laredo, TX",
         driver: "Luis Mendoza",
+        client: "Grupo Bimbo",
         vehicle: "T-18 · 53 ft",
         eta: "09:40",
         stage: "Sin salida",
@@ -100,6 +102,38 @@ describe("API", () => {
 
     response = await patch(json("/api/shipments/TR-2788", "PATCH", { cargoType: "Granel" }), ctx("TR-2788"));
     expect(response.status).toBe(400);
+  });
+
+  it("el cliente es obligatorio al crear y no se puede vaciar al editar", async () => {
+    const body = { reference: "REF-2", origin: "A", destination: "B", driver: "C D", vehicle: "T-1", eta: "10:00", stage: "Sin salida" };
+    let response = await create(json("/api/shipments", "POST", body));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("cliente");
+
+    response = await create(json("/api/shipments", "POST", { ...body, client: "   " }));
+    expect(response.status).toBe(400);
+
+    for (const client of ["", null]) {
+      response = await patch(json("/api/shipments/TR-2841", "PATCH", { client }), ctx("TR-2841"));
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it("POST /:id/finish pasa el viaje al historial; luego /move responde 409", async () => {
+    const post = (url: string) => new NextRequest(`http://localhost${url}`, { method: "POST" });
+    const response = await finish(post("/api/shipments/TR-2689/finish"), ctx("TR-2689"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).finishedAt).toEqual(expect.any(String));
+
+    const open = await (await list(new NextRequest("http://localhost/api/shipments"))).json();
+    expect(open.map((s: { id: string }) => s.id)).not.toContain("TR-2689");
+    const past = await (await list(new NextRequest("http://localhost/api/shipments?status=finalizados"))).json();
+    expect(past.map((s: { id: string }) => s.id)).toEqual(["TR-2689"]);
+    expect((await list(new NextRequest("http://localhost/api/shipments?status=otro"))).status).toBe(400);
+
+    const moved = await move(json("/api/shipments/TR-2689/move", "POST", { stage: "En puerto" }), ctx("TR-2689"));
+    expect(moved.status).toBe(409);
+    expect((await finish(post("/api/shipments/TR-0000/finish"), ctx("TR-0000"))).status).toBe(404);
   });
 
   it("GET /api/shipments filtra con q y filter, y valida el filtro", async () => {
