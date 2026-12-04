@@ -43,10 +43,16 @@ export function resolveDialect(url: string | undefined): Dialect {
 }
 
 export function createDatabase(url: string | undefined = process.env.DATABASE_URL || undefined): Database {
+  // En Vercel el sistema de archivos es de sólo lectura y no se comparte: SQLite no sirve.
+  if (!url && process.env.VERCEL) {
+    throw new Error("DATABASE_URL no está configurada: en Vercel se requiere una base PostgreSQL (postgres://...)");
+  }
   const dialect = resolveDialect(url);
 
   if (dialect === "postgres") {
-    const client = postgres(url!, { max: 10, onnotice: () => {} });
+    // La base se comparte con el backend Django: en Vercel cada instancia abre pocas
+    // conexiones, y sin prepared statements funciona detrás de poolers (Neon, Supabase).
+    const client = postgres(url!, { max: process.env.VERCEL ? 3 : 10, prepare: false, onnotice: () => {} });
     const db = drizzlePostgres(client, { schema: pgSchema }) as unknown as Db;
     return {
       dialect,

@@ -17,11 +17,25 @@ describe("CORS", () => {
     expect(response.headers.get("access-control-allow-methods")).toContain("PATCH");
   });
 
-  it("no permite orígenes fuera de CORS_ORIGINS", () => {
+  const allowed = (origin: string) => proxy(request("GET", origin)).headers.get("access-control-allow-origin");
+
+  it("permite el front en producción y sus previews de Vercel", () => {
+    expect(allowed("https://assessment-front-end-neon.vercel.app")).toBe("https://assessment-front-end-neon.vercel.app");
+    const preview = "https://assessment-front-end-git-feat-truckstatus-sladealls-projects.vercel.app";
+    expect(allowed(preview)).toBe(preview);
+  });
+
+  it("rechaza otros orígenes, incluidos dominios que sólo imitan al front", () => {
+    expect(allowed("https://evil.example")).toBeNull();
+    expect(allowed("https://assessment-front-end.vercel.app.evil.example")).toBeNull();
+    expect(allowed("http://assessment-front-end-neon.vercel.app")).toBeNull();
+  });
+
+  it("CORS_ORIGINS agrega orígenes sin quitar los predeterminados", () => {
     process.env.CORS_ORIGINS = "https://app.example.com, http://localhost:4173/";
-    expect(proxy(request("GET", "http://localhost:5173")).headers.get("access-control-allow-origin")).toBeNull();
-    expect(proxy(request("GET", "http://localhost:4173")).headers.get("access-control-allow-origin")).toBe("http://localhost:4173");
+    expect(allowed("http://localhost:4173")).toBe("http://localhost:4173");
     expect(proxy(request("POST", "https://app.example.com")).headers.get("access-control-allow-origin")).toBe("https://app.example.com");
+    expect(allowed("http://localhost:5173")).toBe("http://localhost:5173");
   });
 
   it("las solicitudes sin Origin (mismo origen, curl) pasan sin cabecera de CORS", () => {

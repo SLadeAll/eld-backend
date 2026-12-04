@@ -8,6 +8,13 @@
       "when": 1796252538237,
       "tag": "0000_little_havok",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796343138867,
+      "tag": "0001_adorable_strong_guy",
+      "breakpoints": true
     }
   ]
 }

@@ -174,3 +174,36 @@ describe("consultas", () => {
     expect(await deleteShipment("TR-2841", database)).toBe(false);
   });
 });
+
+describe("tipo de carga y última ubicación", () => {
+  it("por omisión crea carga suelta, sin contenedores ni ubicación", async () => {
+    expect(await createShipment(input, database)).toMatchObject({ cargoType: "Carga suelta", containers: null, lastLocation: null });
+  });
+
+  it("contenedores exige el texto de contenedores", async () => {
+    await expect(createShipment({ ...input, cargoType: "Contenedores", containers: "  " }, database)).rejects.toBeInstanceOf(RuleViolation);
+    expect(await createShipment({ ...input, cargoType: "Contenedores", containers: " MSCU 1 " }, database)).toMatchObject({
+      cargoType: "Contenedores",
+      containers: "MSCU 1",
+    });
+  });
+
+  it("carga suelta descarta los contenedores", async () => {
+    expect(await createShipment({ ...input, cargoType: "Carga suelta", containers: "MSCU 1" }, database)).toMatchObject({ containers: null });
+  });
+
+  it("al editar valida el tipo de carga con lo que ya está guardado", async () => {
+    const { id } = await createShipment(input, database);
+    await expect(updateShipment(id, { cargoType: "Contenedores" }, database)).rejects.toBeInstanceOf(RuleViolation);
+    expect(await updateShipment(id, { cargoType: "Contenedores", containers: "TGHU 2" }, database)).toMatchObject({ containers: "TGHU 2" });
+    expect(await updateShipment(id, { containers: "TGHU 3" }, database)).toMatchObject({ cargoType: "Contenedores", containers: "TGHU 3" });
+    await expect(updateShipment(id, { containers: null }, database)).rejects.toBeInstanceOf(RuleViolation);
+    expect(await updateShipment(id, { cargoType: "Carga suelta" }, database)).toMatchObject({ cargoType: "Carga suelta", containers: null });
+  });
+
+  it("guarda y borra la última ubicación", async () => {
+    const { id } = await createShipment(input, database);
+    expect(await updateShipment(id, { lastLocation: "Km 85" }, database)).toMatchObject({ lastLocation: "Km 85" });
+    expect(await updateShipment(id, { lastLocation: null }, database)).toMatchObject({ lastLocation: null });
+  });
+});

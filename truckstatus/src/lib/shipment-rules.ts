@@ -1,4 +1,4 @@
-import { ETA_PATTERN, isIncidentStage, type Incident, type MoveShipmentInput, type Shipment, type Stage } from "./shipments";
+import { ETA_PATTERN, isIncidentStage, type CargoType, type Incident, type MoveShipmentInput, type Shipment, type Stage } from "./shipments";
 
 /**
  * Reglas de cambio de etapa. Es código puro: el servidor lo usa como fuente de
@@ -10,7 +10,7 @@ import { ETA_PATTERN, isIncidentStage, type Incident, type MoveShipmentInput, ty
 export class RuleViolation extends Error {
   constructor(
     message: string,
-    readonly field?: keyof MoveShipmentInput,
+    readonly field?: keyof MoveShipmentInput | "containers",
   ) {
     super(message);
     this.name = "RuleViolation";
@@ -64,4 +64,15 @@ export function planMove(current: Pick<Shipment, "stage" | "eta">, input: MoveSh
     next: { stage, eta: current.eta, incident: null },
     event: { fromStage: current.stage, toStage: stage, description: null, previousEta: current.eta, newEta: current.eta },
   };
+}
+
+/**
+ * Regla del tipo de carga: "Contenedores" exige el texto de contenedores;
+ * "Carga suelta" no guarda contenedores.
+ */
+export function resolveCargo(cargoType: CargoType, containers: string | null | undefined) {
+  if (cargoType === "Carga suelta") return { cargoType, containers: null };
+  const value = containers?.trim() ?? "";
+  if (!value) throw new RuleViolation("Para carga en “Contenedores” indica los contenedores.", "containers");
+  return { cargoType, containers: value };
 }

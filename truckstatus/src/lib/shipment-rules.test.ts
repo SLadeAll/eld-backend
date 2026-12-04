@@ -79,7 +79,7 @@ describe("validación", () => {
   };
 
   it("acepta un viaje nuevo válido y pone alert=false por defecto", () => {
-    expect(newShipmentSchema.parse(valid)).toEqual({ ...valid, alert: false });
+    expect(newShipmentSchema.parse(valid)).toEqual({ ...valid, alert: false, cargoType: "Carga suelta" });
   });
 
   it("rechaza campos vacíos, ETA inválida, campos extra y etapas de incidencia", () => {

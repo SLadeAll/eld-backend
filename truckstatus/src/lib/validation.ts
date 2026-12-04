@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  cargoTypes,
   ETA_PATTERN,
   filters,
   isIncidentStage,
@@ -11,6 +12,15 @@ import {
 
 const requiredText = (label: string) =>
   z.string(`${label} debe ser texto`).trim().min(1, `${label} es obligatorio`).max(120, `${label} admite máximo 120 caracteres`);
+
+/** Texto opcional: "" o null se guardan como null. */
+const optionalText = (label: string, max: number) =>
+  z
+    .string(`${label} debe ser texto`)
+    .trim()
+    .max(max, `${label} admite máximo ${max} caracteres`)
+    .nullable()
+    .transform((value) => value || null);
 
 const eta = z.string("La ETA debe ser texto").trim().regex(ETA_PATTERN, "La ETA debe tener formato HH:MM (24 h)");
 
@@ -24,11 +34,17 @@ const editableFields = {
   vehicle: requiredText("La unidad"),
   eta,
   alert: z.boolean("alert debe ser booleano"),
+  cargoType: z.enum(cargoTypes, `El tipo de carga debe ser uno de: ${cargoTypes.join(", ")}`),
+  containers: optionalText("Los contenedores", 300),
+  lastLocation: optionalText("La última ubicación", 200),
 };
 
 export const newShipmentSchema = z.strictObject({
   ...editableFields,
   alert: editableFields.alert.default(false),
+  cargoType: editableFields.cargoType.default("Carga suelta"),
+  containers: editableFields.containers.optional(),
+  lastLocation: editableFields.lastLocation.optional(),
   // Un viaje nuevo no puede nacer en incidencia: no tendría descripción ni ETA previa.
   stage: stage.refine((value) => !isIncidentStage(value), {
     message: "Un viaje nuevo no puede crearse en una etapa de incidencia; muévelo después de crearlo",

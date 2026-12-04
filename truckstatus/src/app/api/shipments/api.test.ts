@@ -87,6 +87,21 @@ describe("API", () => {
     expect((await response.json()).error).toContain("/move");
   });
 
+  it("PATCH edita tipo de carga y última ubicación; vacío se guarda como null", async () => {
+    let response = await patch(json("/api/shipments/TR-2788", "PATCH", { lastLocation: "Km 120" }), ctx("TR-2788"));
+    expect(await response.json()).toMatchObject({ lastLocation: "Km 120", cargoType: "Carga suelta" });
+
+    response = await patch(json("/api/shipments/TR-2788", "PATCH", { cargoType: "Contenedores" }), ctx("TR-2788"));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("contenedores");
+
+    response = await patch(json("/api/shipments/TR-2788", "PATCH", { cargoType: "Contenedores", containers: "MSCU 1", lastLocation: "" }), ctx("TR-2788"));
+    expect(await response.json()).toMatchObject({ cargoType: "Contenedores", containers: "MSCU 1", lastLocation: null });
+
+    response = await patch(json("/api/shipments/TR-2788", "PATCH", { cargoType: "Granel" }), ctx("TR-2788"));
+    expect(response.status).toBe(400);
+  });
+
   it("GET /api/shipments filtra con q y filter, y valida el filtro", async () => {
     const response = await list(new NextRequest("http://localhost/api/shipments?q=laredo&filter=Con%20alerta"));
     expect((await response.json()).map((s: { id: string }) => s.id)).toEqual(["TR-2841"]);
