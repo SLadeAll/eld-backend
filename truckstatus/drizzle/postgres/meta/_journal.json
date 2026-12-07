@@ -29,6 +29,13 @@
       "when": 1796414365430,
       "tag": "0003_opposite_reavers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796655906585,
+      "tag": "0004_nifty_polaris",
+      "breakpoints": true
     }
   ]
 }

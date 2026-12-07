@@ -17,6 +17,7 @@ export const shipments = pgTable(
     vehicle: text("vehicle").notNull(),
     client: text("client"),
     eta: text("eta").notNull(),
+    arrivalDate: text("arrival_date"),
     stage: text("stage").$type<Stage>().notNull(),
     alert: boolean("alert").notNull().default(false),
     incidentStage: text("incident_stage").$type<IncidentStage>(),

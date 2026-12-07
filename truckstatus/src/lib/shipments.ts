@@ -44,6 +44,8 @@ export type Shipment = {
   client: string | null;
   /** Hora estimada de llegada, "HH:MM" en formato de 24 h. */
   eta: string;
+  /** Fecha de llegada "YYYY-MM-DD". Obligatoria en viajes nuevos; null sólo en viajes anteriores al campo. */
+  arrivalDate: string | null;
   stage: Stage;
   /** Bandera de seguimiento prioritario. */
   alert: boolean;
@@ -67,6 +69,7 @@ export type NewShipmentInput = Pick<
   "reference" | "origin" | "destination" | "driver" | "vehicle" | "eta" | "stage"
 > & {
   client: string;
+  arrivalDate: string;
   alert?: boolean;
   /** Por omisión "Carga suelta". */
   cargoType?: CargoType;
@@ -106,7 +109,8 @@ export type ShipmentStats = {
 };
 
 /** Datos de ejemplo que inserta `pnpm db:seed`. */
-export type SeedShipment = NewShipmentInput & { id: string };
+/** Sin arrivalDate, el seed usa la fecha del día en que se ejecuta. */
+export type SeedShipment = Omit<NewShipmentInput, "arrivalDate"> & { id: string; arrivalDate?: string };
 
 export const initialShipments: SeedShipment[] = [
   { id: "TR-2841", client: "Grupo Bimbo", reference: "REF-90318", origin: "Monterrey, NL", destination: "Laredo, TX", driver: "Luis Mendoza", vehicle: "T-18 · 53 ft", eta: "09:40", stage: "Sin salida", alert: true },
@@ -142,6 +146,14 @@ export function isActive(shipment: Pick<Shipment, "stage">) {
 
 /** Formato de ETA y de ETA corregida: "HH:MM" en 24 h. */
 export const ETA_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** "YYYY-MM-DD". */
+export const DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/** Día de hoy "YYYY-MM-DD" en la zona horaria de operación (CST). */
+export function todayInOperation(now = new Date()) {
+  return now.toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+}
 
 /** Ids de viaje: "TR-" seguido del consecutivo (mínimo 4 dígitos). */
 export const SHIPMENT_ID_PATTERN = /^TR-(\d+)$/;

@@ -26,6 +26,7 @@ const input: NewShipmentInput = {
   client: "Grupo Bimbo",
   vehicle: "T-18 · 53 ft",
   eta: "09:40",
+  arrivalDate: "2026-12-10",
   stage: "En camino",
 };
 

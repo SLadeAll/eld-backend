@@ -14,6 +14,7 @@ import {
   type ShipmentEvent,
   type ShipmentStats,
   type ShipmentUpdateInput,
+  todayInOperation,
 } from "../shipments";
 import { getDatabase, type Database, type Schema } from "./index";
 
@@ -52,6 +53,7 @@ export function toShipment(row: ShipmentRow): Shipment {
     vehicle: row.vehicle,
     client: row.client,
     eta: row.eta,
+    arrivalDate: row.arrivalDate,
     stage: row.stage,
     alert: row.alert,
     incident: row.incidentStage
@@ -154,6 +156,7 @@ export async function createShipment(input: NewShipmentInput, database: Database
             vehicle: input.vehicle,
             client: input.client,
             eta: input.eta,
+            arrivalDate: input.arrivalDate,
             stage: input.stage,
             alert: input.alert ?? false,
             ...cargo,
@@ -308,11 +311,12 @@ export async function getStats(database: Database = getDatabase()): Promise<Ship
 export async function seedShipments(seed: SeedShipment[], database: Database = getDatabase()) {
   const { schema } = database;
   const base = Date.now();
+  const today = todayInOperation();
   // createdAt escalonado para que el orden del tablero respete el orden del arreglo.
   const values = seed.map((shipment, index) => {
     const createdAt = new Date(base - index * 1000);
     const cargo = resolveCargo(shipment.cargoType ?? "Carga suelta", shipment.containers);
-    return { ...shipment, ...cargo, alert: shipment.alert ?? false, createdAt, updatedAt: createdAt };
+    return { ...shipment, ...cargo, arrivalDate: shipment.arrivalDate ?? today, alert: shipment.alert ?? false, createdAt, updatedAt: createdAt };
   });
   return database.writeTransaction(async (tx) => {
     const inserted = await tx.insert(schema.shipments).values(values).onConflictDoNothing().returning({ id: schema.shipments.id });

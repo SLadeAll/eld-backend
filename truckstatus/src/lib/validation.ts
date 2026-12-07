@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   cargoTypes,
+  DATE_PATTERN,
   ETA_PATTERN,
   filters,
   listStatuses,
@@ -23,6 +24,20 @@ const optionalText = (label: string, max: number) =>
     .nullable()
     .transform((value) => value || null);
 
+/** Fecha de calendario real (rechaza 2026-02-30). */
+const arrivalDate = z
+  .string("La fecha de llegada debe ser texto")
+  .trim()
+  .regex(DATE_PATTERN, "La fecha de llegada debe tener formato YYYY-MM-DD")
+  .refine(isCalendarDate, "La fecha de llegada no existe");
+
+/** "2026-02-30" tiene el formato correcto pero no existe en el calendario. */
+function isCalendarDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 const eta = z.string("La ETA debe ser texto").trim().regex(ETA_PATTERN, "La ETA debe tener formato HH:MM (24 h)");
 
 const stage = z.enum(stages, `La etapa debe ser una de: ${stages.join(", ")}`);
@@ -35,6 +50,7 @@ const editableFields = {
   vehicle: requiredText("La unidad"),
   client: requiredText("El cliente"),
   eta,
+  arrivalDate,
   alert: z.boolean("alert debe ser booleano"),
   cargoType: z.enum(cargoTypes, `El tipo de carga debe ser uno de: ${cargoTypes.join(", ")}`),
   containers: optionalText("Los contenedores", 300),
