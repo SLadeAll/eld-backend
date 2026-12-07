@@ -40,6 +40,7 @@ describe("API", () => {
         client: "Grupo Bimbo",
         vehicle: "T-18 · 53 ft",
         eta: "09:40",
+        arrivalDate: "2026-12-10",
         stage: "Sin salida",
       }),
     );
@@ -105,7 +106,7 @@ describe("API", () => {
   });
 
   it("el cliente es obligatorio al crear y no se puede vaciar al editar", async () => {
-    const body = { reference: "REF-2", origin: "A", destination: "B", driver: "C D", vehicle: "T-1", eta: "10:00", stage: "Sin salida" };
+    const body = { reference: "REF-2", origin: "A", destination: "B", driver: "C D", vehicle: "T-1", eta: "10:00", arrivalDate: "2026-12-10", stage: "Sin salida" };
     let response = await create(json("/api/shipments", "POST", body));
     expect(response.status).toBe(400);
     expect((await response.json()).error).toContain("cliente");
@@ -134,6 +135,20 @@ describe("API", () => {
     const moved = await move(json("/api/shipments/TR-2689/move", "POST", { stage: "En puerto" }), ctx("TR-2689"));
     expect(moved.status).toBe(409);
     expect((await finish(post("/api/shipments/TR-0000/finish"), ctx("TR-0000"))).status).toBe(404);
+  });
+
+  it("la fecha de llegada es obligatoria, debe existir y no se puede vaciar", async () => {
+    const body = { reference: "REF-3", client: "X", origin: "A", destination: "B", driver: "C D", vehicle: "T-1", eta: "10:00", stage: "Sin salida" };
+    for (const arrivalDate of [undefined, "", "2026-02-30", "10/12/2026"]) {
+      const response = await create(json("/api/shipments", "POST", { ...body, arrivalDate }));
+      expect(response.status).toBe(400);
+    }
+    const created = await create(json("/api/shipments", "POST", { ...body, arrivalDate: "2026-12-31" }));
+    expect(await created.json()).toMatchObject({ arrivalDate: "2026-12-31" });
+
+    expect((await patch(json("/api/shipments/TR-2841", "PATCH", { arrivalDate: null }), ctx("TR-2841"))).status).toBe(400);
+    const changed = await patch(json("/api/shipments/TR-2841", "PATCH", { arrivalDate: "2027-01-02" }), ctx("TR-2841"));
+    expect(await changed.json()).toMatchObject({ arrivalDate: "2027-01-02" });
   });
 
   it("GET /api/shipments filtra con q y filter, y valida el filtro", async () => {

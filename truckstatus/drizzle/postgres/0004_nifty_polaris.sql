@@ -1,0 +1,1 @@
+ALTER TABLE "shipments" ADD COLUMN "arrival_date" text;
