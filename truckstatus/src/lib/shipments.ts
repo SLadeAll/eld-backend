@@ -152,8 +152,60 @@ export const DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 /** Día de hoy "YYYY-MM-DD" en la zona horaria de operación (CST). */
 export function todayInOperation(now = new Date()) {
-  return now.toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+  return now.toLocaleDateString("en-CA", { timeZone: OPERATION_TIME_ZONE });
 }
+
+export const OPERATION_TIME_ZONE = "America/Mexico_City";
+
+/** Desfase de la zona de operación respecto a UTC en ese instante, en ms (CST = -6 h). */
+function operationOffsetMs(at: Date) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: OPERATION_TIME_ZONE,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(at)
+      .map((part) => [part.type, Number(part.value)]),
+  );
+  const local = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  return local - Math.floor(at.getTime() / 1000) * 1000;
+}
+
+/** Instante en que empieza el día "YYYY-MM-DD" en la zona de operación. */
+export function startOfOperationDay(day: string) {
+  const [year, month, date] = day.split("-").map(Number);
+  const midnightUtc = Date.UTC(year, month - 1, date);
+  // Segunda pasada por si el desfase cambia entre la medianoche UTC y la local.
+  const guess = midnightUtc - operationOffsetMs(new Date(midnightUtc));
+  return new Date(midnightUtc - operationOffsetMs(new Date(guess)));
+}
+
+/** "YYYY-MM-DD" más `days` días. */
+export function addDaysToKey(day: string, days: number) {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}
+
+/** Tamaño de página del historial cuando no se pide otro. */
+export const HISTORY_PAGE_SIZE = 10;
+export const HISTORY_MAX_PAGE_SIZE = 50;
+
+/** Respuesta de GET /api/shipments/history. */
+export type HistoryPage = {
+  items: Shipment[];
+  /** Viajes que cumplen el filtro, en todas las páginas. */
+  total: number;
+  page: number;
+  pageSize: number;
+  /** 0 si no hay resultados. */
+  totalPages: number;
+};
 
 /** Ids de viaje: "TR-" seguido del consecutivo (mínimo 4 dígitos). */
 export const SHIPMENT_ID_PATTERN = /^TR-(\d+)$/;

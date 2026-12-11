@@ -2,12 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { createTestDatabase } from "@/lib/db/test-database";
 import { seedShipments } from "@/lib/db/shipments";
-import { initialShipments } from "@/lib/shipments";
+import { addDaysToKey, initialShipments, startOfOperationDay, todayInOperation } from "@/lib/shipments";
 import { POST as move } from "./[id]/move/route";
 import { GET as getEvents } from "./[id]/events/route";
 import { PATCH as patch } from "./[id]/route";
 import { POST as finish } from "./[id]/finish/route";
 import { GET as list, POST as create } from "./route";
+import { GET as history } from "./history/route";
+import { GET as exportHistory } from "./history/export/route";
 
 let cleanup: () => Promise<void>;
 
@@ -156,5 +158,54 @@ describe("API", () => {
     expect((await response.json()).map((s: { id: string }) => s.id)).toEqual(["TR-2841"]);
 
     expect((await list(new NextRequest("http://localhost/api/shipments?filter=Otro"))).status).toBe(400);
+  });
+
+  it("GET /history pagina los finalizados del rango y da el total", async () => {
+    const post = (url: string) => new NextRequest(`http://localhost${url}`, { method: "POST" });
+    // TR-2689 ya se finalizó en la prueba anterior; se finalizan 11 más en total con éstos.
+    for (const id of ["TR-2856", "TR-2819", "TR-2804", "TR-2788", "TR-2772", "TR-2761", "TR-2743", "TR-2730", "TR-2712", "TR-2689", "TR-2841"]) {
+      expect((await finish(post(`/api/shipments/${id}/finish`), ctx(id))).status).toBe(200);
+    }
+    const today = todayInOperation();
+    const get = (params: string) => history(new NextRequest(`http://localhost/api/shipments/history?${params}`));
+
+    const first = await (await get(`from=${today}&to=${today}`)).json();
+    expect(first).toMatchObject({ total: 11, page: 1, pageSize: 10, totalPages: 2 });
+    expect(first.items).toHaveLength(10);
+    expect(first.items[0].id).toBe("TR-2841"); // el último finalizado va primero
+
+    const second = await (await get(`from=${today}&to=${today}&page=2`)).json();
+    expect(second.items.map((s: { id: string }) => s.id)).toEqual(["TR-2689"]);
+
+    const searched = await (await get(`from=${today}&to=${today}&q=laredo`)).json();
+    expect(searched).toMatchObject({ total: 1, totalPages: 1 });
+
+    const yesterday = addDaysToKey(today, -1);
+    expect(await (await get(`from=${yesterday}&to=${yesterday}`)).json()).toMatchObject({ items: [], total: 0, totalPages: 0 });
+
+    for (const bad of ["", `from=${today}`, `from=${today}&to=${yesterday}`, `from=${today}&to=${today}&page=0`, `from=${today}&to=${today}&pageSize=51`]) {
+      expect((await get(bad)).status).toBe(400);
+    }
+  });
+
+  it("los días del historial empiezan a medianoche de Ciudad de México (UTC-6)", () => {
+    expect(startOfOperationDay("2026-12-11").toISOString()).toBe("2026-12-11T06:00:00.000Z");
+    expect(addDaysToKey("2026-12-31", 1)).toBe("2027-01-01");
+  });
+
+  it("GET /history/export da un CSV con todos los finalizados del rango", async () => {
+    const today = todayInOperation();
+    const response = await exportHistory(new NextRequest(`http://localhost/api/shipments/history/export?from=${today}&to=${today}`));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/csv");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // BOM: Excel abre los acentos bien
+    const lines = new TextDecoder().decode(bytes).trimEnd().split("\r\n");
+    expect(lines[0]).toMatch(/^Viaje,Cliente,Referencia/);
+    expect(lines).toHaveLength(12); // encabezado + los 11 finalizados, sin paginar
+    expect(lines[1].startsWith("TR-2689,")).toBe(true); // del primero finalizado al último
+
+    const bad = await exportHistory(new NextRequest("http://localhost/api/shipments/history/export?from=" + today));
+    expect(bad.status).toBe(400);
   });
 });

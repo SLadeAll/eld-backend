@@ -1,0 +1,1 @@
+CREATE INDEX "shipments_finished_at_idx" ON "shipments" USING btree ("finished_at");

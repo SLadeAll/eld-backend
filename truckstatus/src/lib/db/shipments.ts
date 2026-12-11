@@ -1,6 +1,9 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, lt, or, sql, type SQL } from "drizzle-orm";
 import { planMove, resolveCargo } from "../shipment-rules";
 import {
+  addDaysToKey,
+  HISTORY_PAGE_SIZE,
+  type HistoryPage,
   inactiveStage,
   movingStages,
   nextShipmentId,
@@ -14,6 +17,7 @@ import {
   type ShipmentEvent,
   type ShipmentStats,
   type ShipmentUpdateInput,
+  startOfOperationDay,
   todayInOperation,
 } from "../shipments";
 import { getDatabase, type Database, type Schema } from "./index";
@@ -91,6 +95,13 @@ function likePattern(query: string) {
   return `%${query.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
+/** Búsqueda de texto en id, referencia, origen, destino, conductor y cliente. */
+function searchCondition(s: Schema["shipments"], q: string) {
+  const pattern = likePattern(q);
+  const searchable = [s.id, s.reference, s.origin, s.destination, s.driver, s.client];
+  return or(...searchable.map((column) => sql`lower(${column}) like ${pattern} escape '\\'`))!;
+}
+
 export type ListOptions = { q?: string; filter?: Filter; status?: ListStatus };
 
 export async function listShipments({ q = "", filter = "Todos", status = "abiertos" }: ListOptions = {}, database: Database = getDatabase()) {
@@ -100,11 +111,7 @@ export async function listShipments({ q = "", filter = "Todos", status = "abiert
   if (status === "abiertos") conditions.push(isNull(s.finishedAt));
   if (status === "finalizados") conditions.push(isNotNull(s.finishedAt));
 
-  if (q) {
-    const pattern = likePattern(q);
-    const searchable = [s.id, s.reference, s.origin, s.destination, s.driver, s.client];
-    conditions.push(or(...searchable.map((column) => sql`lower(${column}) like ${pattern} escape '\\'`))!);
-  }
+  if (q) conditions.push(searchCondition(s, q));
   if (filter === "Con alerta") conditions.push(eq(s.alert, true));
   if (filter === "En movimiento") conditions.push(inArray(s.stage, [...movingStages]));
 
@@ -115,6 +122,70 @@ export async function listShipments({ q = "", filter = "Todos", status = "abiert
     // El historial va del último finalizado al primero; el tablero, del más nuevo al más viejo.
     .orderBy(...(status === "finalizados" ? [desc(s.finishedAt)] : []), desc(s.createdAt), desc(s.id));
   return rows.map(toShipment);
+}
+
+export type HistoryOptions = {
+  /** Días "YYYY-MM-DD" (incluidos) de la fecha de finalización, en la zona de operación. */
+  from: string;
+  to: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+function historyCondition(s: Schema["shipments"], { from, to, q }: Pick<HistoryOptions, "from" | "to" | "q">) {
+  const conditions: SQL[] = [
+    isNotNull(s.finishedAt),
+    gte(s.finishedAt, startOfOperationDay(from)),
+    lt(s.finishedAt, startOfOperationDay(addDaysToKey(to, 1))),
+  ];
+  if (q) conditions.push(searchCondition(s, q));
+  return and(...conditions);
+}
+
+/** Máximo de viajes en una exportación (un mes de operación cabe de sobra). */
+export const HISTORY_EXPORT_LIMIT = 5000;
+
+/** Todos los viajes finalizados del rango, para exportar; del primero finalizado al último. */
+export async function listHistoryForExport(
+  { from, to, q = "" }: Pick<HistoryOptions, "from" | "to" | "q">,
+  database: Database = getDatabase(),
+) {
+  const { db, schema } = database;
+  const s = schema.shipments;
+  const rows = await db
+    .select()
+    .from(s)
+    .where(historyCondition(s, { from, to, q }))
+    .orderBy(asc(s.finishedAt), asc(s.id))
+    .limit(HISTORY_EXPORT_LIMIT);
+  return rows.map(toShipment);
+}
+
+/**
+ * Viajes finalizados entre `from` y `to`, del último finalizado al primero, por páginas.
+ * Sólo lee la página pedida y un conteo, nunca el historial completo.
+ */
+export async function listHistory(
+  { from, to, q = "", page = 1, pageSize = HISTORY_PAGE_SIZE }: HistoryOptions,
+  database: Database = getDatabase(),
+): Promise<HistoryPage> {
+  const { db, schema } = database;
+  const s = schema.shipments;
+  const where = historyCondition(s, { from, to, q });
+
+  const [[{ total }], rows] = await Promise.all([
+    db.select({ total: count() }).from(s).where(where),
+    db
+      .select()
+      .from(s)
+      .where(where)
+      .orderBy(desc(s.finishedAt), desc(s.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
+  const totalCount = Number(total);
+  return { items: rows.map(toShipment), total: totalCount, page, pageSize, totalPages: Math.ceil(totalCount / pageSize) };
 }
 
 export async function getShipment(id: string, database: Database = getDatabase()) {
