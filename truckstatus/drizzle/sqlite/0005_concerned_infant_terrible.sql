@@ -1,0 +1,1 @@
+CREATE INDEX `shipments_finished_at_idx` ON `shipments` (`finished_at`);

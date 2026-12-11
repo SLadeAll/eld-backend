@@ -35,6 +35,7 @@ export const shipments = pgTable(
     check("shipments_incident_stage_check", sql`${table.incidentStage} is null or ${table.incidentStage} in (${literalList(incidentStages)})`),
     check("shipments_cargo_type_check", sql`${table.cargoType} in (${literalList(cargoTypes)})`),
     index("shipments_created_at_idx").on(table.createdAt),
+    index("shipments_finished_at_idx").on(table.finishedAt),
   ],
 );
 

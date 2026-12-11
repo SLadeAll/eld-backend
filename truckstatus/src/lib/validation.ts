@@ -4,6 +4,8 @@ import {
   DATE_PATTERN,
   ETA_PATTERN,
   filters,
+  HISTORY_MAX_PAGE_SIZE,
+  HISTORY_PAGE_SIZE,
   listStatuses,
   isIncidentStage,
   stages,
@@ -25,11 +27,14 @@ const optionalText = (label: string, max: number) =>
     .transform((value) => value || null);
 
 /** Fecha de calendario real (rechaza 2026-02-30). */
-const arrivalDate = z
-  .string("La fecha de llegada debe ser texto")
-  .trim()
-  .regex(DATE_PATTERN, "La fecha de llegada debe tener formato YYYY-MM-DD")
-  .refine(isCalendarDate, "La fecha de llegada no existe");
+const calendarDate = (label: string) =>
+  z
+    .string(`${label} debe ser texto`)
+    .trim()
+    .regex(DATE_PATTERN, `${label} debe tener formato YYYY-MM-DD`)
+    .refine(isCalendarDate, `${label} no existe`);
+
+const arrivalDate = calendarDate("La fecha de llegada");
 
 /** "2026-02-30" tiene el formato correcto pero no existe en el calendario. */
 function isCalendarDate(value: string) {
@@ -88,8 +93,36 @@ export const moveShipmentSchema = z.strictObject({
   correctedEta: eta.optional(),
 }) satisfies z.ZodType<MoveShipmentInput, unknown>;
 
+const searchQuery = z.string().trim().max(100, "La búsqueda admite máximo 100 caracteres").default("");
+
 export const listQuerySchema = z.object({
-  q: z.string().trim().max(100, "La búsqueda admite máximo 100 caracteres").default(""),
+  q: searchQuery,
   filter: z.enum(filters, `El filtro debe ser uno de: ${filters.join(", ")}`).default("Todos"),
   status: z.enum(listStatuses, `El estado debe ser uno de: ${listStatuses.join(", ")}`).default("abiertos"),
 });
+
+/** Rango de fechas obligatorio (por día de finalización) del historial. */
+const historyRange = {
+  q: searchQuery,
+  from: calendarDate("La fecha inicial (from)"),
+  to: calendarDate("La fecha final (to)"),
+};
+const rangeInOrder = (value: { from: string; to: string }) => value.from <= value.to;
+const rangeInOrderError = { message: "La fecha inicial no puede ser posterior a la final", path: ["from"] };
+
+/** GET /api/shipments/history/export: el mismo rango, sin paginar. */
+export const historyExportQuerySchema = z.object(historyRange).refine(rangeInOrder, rangeInOrderError);
+
+/** GET /api/shipments/history: el rango, paginado. */
+export const historyQuerySchema = z
+  .object({
+    ...historyRange,
+    page: z.coerce.number("page debe ser un número").int("page debe ser entero").min(1, "page empieza en 1").default(1),
+    pageSize: z.coerce
+      .number("pageSize debe ser un número")
+      .int("pageSize debe ser entero")
+      .min(1, "pageSize mínimo es 1")
+      .max(HISTORY_MAX_PAGE_SIZE, `pageSize máximo es ${HISTORY_MAX_PAGE_SIZE}`)
+      .default(HISTORY_PAGE_SIZE),
+  })
+  .refine(rangeInOrder, rangeInOrderError);
